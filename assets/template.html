@@ -114,11 +114,21 @@ a { color: inherit; }
 .side-pane { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 12px; }
 .side-pane .sep { height: 10px; }
 .side-empty { padding: 4px 10px; font-size: 13px; color: var(--faint); }
-.nav-file { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; padding: 4px 10px; border-radius: 6px; color: var(--muted); font-size: 13px; }
+.nav-file { position: relative; padding: 4px 10px; border-radius: 6px; color: var(--muted); font-size: 13px; }
 .nav-file:hover { background: var(--hover); }
 .nav-file.here { color: var(--fg); }
-.nav-file .p { flex: 1; min-width: 0; font-family: var(--mono); overflow-wrap: anywhere; line-height: 1.4; }
-.nav-file .p .dir { display: block; font-size: 11.5px; color: var(--faint); }
+.nav-file .p { display: block; width: 100%; padding: 0; text-align: left; color: inherit; font-family: var(--mono); overflow-wrap: anywhere; line-height: 1.4; }
+.nav-file .p .dir, .nav-file .p .nm.first { padding-right: 72px; }
+.nav-file .p .nm { display: block; }
+.nav-file > .st { position: absolute; top: 5px; right: 10px; pointer-events: none; }
+.nav-file > .in { margin-top: 3px; }
+.in { display: inline-flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+.in .lbl { font-size: 11px; color: var(--faint); margin-right: 2px; }
+.in .chip { min-width: 18px; height: 18px; padding: 0 4px; border-radius: 4px; border: 1px solid var(--line); font-size: 11px; line-height: 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.in .chip:hover { background: var(--hover); color: var(--fg); }
+.in .chip.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+.file-head .also { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--faint); white-space: nowrap; }
+.nav-file .p .dir { display: block; font-size: 11.5px; color: var(--faint); overflow-wrap: anywhere; }
 .nav-file .st { font-family: var(--mono); font-size: 11.5px; white-space: nowrap; }
 .side mark { background: var(--accent-soft); color: inherit; border-radius: 2px; }
 .nav-item { display: flex; align-items: flex-start; gap: 8px; width: 100%; text-align: left; padding: 5px 10px; border-radius: 6px; color: var(--muted); line-height: 1.45; }
@@ -666,7 +676,7 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
 
   // ---------- sidebar: search, change points (top half), files (bottom half) ----------
   let sideQuery = "";
-  const slidesOf = path => D.slides.filter(sl => sl.refs.some(r => r.path === path));
+  const slidesOf = path => pages.filter(p => p.kind === "slide" && p.refs.some(r => r.path === path));
   const terms = () => sideQuery.toLowerCase().split(/\s+/).filter(Boolean);
   const fileMatches = (path, ts) => ts.every(t => path.toLowerCase().includes(t));
   // Splits text into plain and <mark> parts for every occurrence of the search terms.
@@ -687,9 +697,11 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
     for (const t of ts) for (let k = low.indexOf(t); k >= 0; k = low.indexOf(t, k + 1)) m.fill(true, k, k + t.length);
     return m;
   }
-  function jumpToFile(path) {
-    const here = pageById[cur];
-    const target = here?.kind === "slide" && here.refs.some(r => r.path === path) ? here : slidesOf(path)[0];
+  // A file can appear in several change points. Without a target, go to the next one after the current page (wrapping).
+  function jumpToFile(path, slideId) {
+    const list = slidesOf(path);
+    const at = pages.findIndex(p => p.id === cur);
+    const target = slideId ? pageById[slideId] : (list.find(p => pages.indexOf(p) > at) || list[0]);
     if (!target) return;
     openFiles[target.id + "|" + path] = true;
     go(target.id);
@@ -705,7 +717,7 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
         oninput: e => { sideQuery = e.target.value; renderSide(); },
         onkeydown: e => {
           if (e.key === "Escape") { e.preventDefault(); e.target.value = sideQuery = ""; renderSide(); e.target.blur(); }
-          else if (e.key === "Enter") { const f = side.querySelector(".nav-file"); if (f) { e.preventDefault(); f.click(); } }
+          else if (e.key === "Enter") { const f = side.querySelector(".nav-file .p"); if (f) { e.preventDefault(); f.click(); } }
         },
       });
       side.replaceChildren(
@@ -730,11 +742,16 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
     };
     const fileItem = path => {
       const f = D.files[path], cut = path.lastIndexOf("/") + 1, mask = maskOf(path, ts);
-      return el("button", { class: "nav-file" + (hereFiles.has(path) ? " here" : ""), title: path, onclick: () => jumpToFile(path) },
-        el("span", { class: "p" },
-          cut ? el("span", { class: "dir" }, marked(path.slice(0, cut), ts, 0, mask)) : null,
-          marked(path.slice(cut), ts, cut, mask)),
-        statSpan(f.additions, f.deletions));
+      const list = slidesOf(path);
+      return el("div", { class: "nav-file" + (hereFiles.has(path) ? " here" : "") },
+        el("button", { class: "p", title: path, onclick: () => jumpToFile(path) },
+          cut ? el("span", { class: "dir" }, marked(path.slice(0, cut), ts, 0, mask).flatMap(x => typeof x === "string" ? x.split(/(?<=\/)/).flatMap(t => [t, el("wbr")]) : [x])) : null,
+          el("span", { class: "nm" + (cut ? "" : " first") }, marked(path.slice(cut), ts, cut, mask))),
+        statSpan(f.additions, f.deletions),
+        list.length > 1 ? el("span", { class: "in" }, el("span", { class: "lbl", text: T("nav.changes") }), list.map(p => el("button", {
+          class: "chip" + (p.id === cur ? " on" : ""), title: p.title, "aria-label": T("file.inSlide", { i: p.index, title: p.title }),
+          onclick: () => jumpToFile(path, p.id),
+        }, String(p.index)))) : null);
     };
     const count = (n, total) => el("span", { style: "font-weight:400", text: ts.length ? `${n} / ${total}` : String(total) });
 
@@ -817,6 +834,12 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
       el("span", { class: "path" }, parts.length ? el("span", { class: "dir", text: parts.join("/") + "/" }) : null, name,
         f.oldPath && f.oldPath !== f.path ? el("span", { class: "dir", text: "  ← " + f.oldPath }) : null),
       STATUS[f.status] ? el("span", { class: "badge " + f.status, text: STATUS[f.status] }) : null,
+      (() => {
+        const others = slidesOf(r.path).filter(p => p.id !== s.id);
+        return others.length ? el("span", { class: "also" }, T("file.also"), el("span", { class: "in" }, others.map(p => el("button", {
+          class: "chip", title: p.title, "aria-label": T("file.inSlide", { i: p.index, title: p.title }), onclick: () => jumpToFile(r.path, p.id),
+        }, String(p.index))))) : null;
+      })(),
       statSpan(f.additions, f.deletions));
     box.append(head);
     const body = el("div", { class: "file-body" });
