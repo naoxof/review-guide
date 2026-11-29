@@ -1,0 +1,66 @@
+# review-guide
+
+GitHub の PR を人間がレビューするための artifact（レビューガイド）を作る、Claude Code のスキルです。PR の差分を、ファイルごとではなく意味のある変更点ごとに1枚ずつ見せます。
+
+![概要のページ](docs/images/overview.png)
+
+![変更点のページ](docs/images/slide.png)
+
+## できること
+
+- 概要: PR の背景・変更内容・重点確認事項・用語を、そのリポジトリでの作業が久しぶりのレビュアーにも分かるように示します
+- 変更点ごとの差分: GitHub 風の差分を、変更点ごとに1枚ずつ見せます。1つのファイルが複数の変更点に出るときは、サイドバーから行き来できます
+- コメント: 差分の行・範囲・変更点全体にコメントを書けます。種類は、質問・変更依頼・提案・軽微な指摘・良い点です。コメントは閲覧者のブラウザに保存されます
+- Claude への質問: 各変更点の下から、その変更点について Claude に質問できます。回答するモデルの性能も選べます
+- ファイル名の検索: サイドバーの上の欄で、変更点とファイルの一覧を絞り込めます
+- 書き出し: コメントを JSON でコピーできます
+
+画面の言語は、利用者が Claude Code との会話で使っている言語に合わせます（画面の固定の文言は、いまは日本語と英語を用意しています）。
+
+このスキルが受け持つのは、artifact を作るところまでです。GitHub には何も書き込みません。書き出した JSON の使い道（PR へのレビューの送信など）は、利用者が決めます。
+
+## 必要なもの
+
+- Claude Code（Artifact を公開できる環境）
+- Python 3.9 以上
+- PR を取得する手段（`gh` など）。PR はリポジトリ既定の方法で取得します
+
+## インストール
+
+```bash
+git clone https://github.com/naoxof/review-guide.git
+ln -s "$(pwd)/review-guide" ~/.claude/skills/review-guide
+```
+
+## 使い方
+
+Claude Code で PR の URL を渡して頼みます。
+
+```
+/review-guide https://github.com/<owner>/<repo>/pull/<番号>
+```
+
+「この PR のレビューガイドを作って」のように頼んでも使われます。
+
+Claude は次の順に進め、最後に artifact のリンクを返します。
+
+1. PR のメタデータと差分を取得し、`pr.json` と `pr.diff` に保存する
+2. `build.py --annotate` で差分を hunk に分け、PR 全体を読む
+3. 変更点の分け方と説明を `plan.json` に書く
+4. `build.py` で `review.html` を組み立てる
+5. artifact として公開する
+
+## ファイル
+
+| パス | 内容 |
+| --- | --- |
+| `SKILL.md` | Claude が読む手順 |
+| `references/plan-schema.md` | `plan.json` の書き方 |
+| `scripts/build.py` | 差分を hunk に分け、`plan.json` と合わせて `review.html` を組み立てる |
+| `assets/template.html` | レビューガイドの画面 |
+| `assets/i18n/` | 画面の固定の文言（`ja.json`、`en.json`） |
+
+## 制約
+
+- シンタックスハイライトは、highlight.js の標準の言語の組み合わせに入っている言語だけに付きます
+- Claude への質問は、artifact から Claude に質問できる環境でだけ表示されます
