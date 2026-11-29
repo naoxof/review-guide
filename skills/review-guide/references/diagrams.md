@@ -90,3 +90,83 @@ erDiagram
     datetime expires_at "新規"
   }
 ```
+
+## インフラの変更
+
+Terraform、Kubernetes のマニフェスト、CI の設定などの差分では、リソースどうしのつながりと権限が、差分だけでは追いにくい。リソースの種類と名前（`aws_lb.api` など）は差分のとおりに書く。
+
+### 場面と図の種類
+
+| 場面 | 図の種類 | 描くもの |
+| --- | --- | --- |
+| ネットワークの構成が変わる（VPC、サブネット、セキュリティグループ、ロードバランサー） | `flowchart LR` と `subgraph` | VPC やサブネットを `subgraph` に、リソースをノードにする。通信の向きを矢印に、ポートやプロトコルを矢印のラベルにする |
+| 権限が変わる（IAM のロールとポリシー、Kubernetes の RBAC） | `flowchart LR` | 主体 → ロール → 対象のリソースの順に並べ、許可する操作（`s3:GetObject` など）を矢印のラベルにする。広がった権限と狭まった権限を分けて書く |
+| リクエストの経路が変わる（DNS、CDN、Ingress、Service） | `flowchart LR` | 利用者から処理するところまでを、通る順に並べる。経路が分かれるところは条件（パス、ホスト名）を矢印のラベルにする |
+| リソースの作り直し・移動がある（`moved`、`import`、モジュールの分割、state の移動） | `flowchart LR` と `subgraph` | 前と後のアドレスを左右に並べ、同じリソースを矢印でつなぐ。作り直しになるものはラベルに「再作成」と書く |
+| デプロイやパイプラインの流れが変わる（CI のジョブ、承認、環境の順） | `flowchart LR` | ジョブや環境をノードに、`needs` などの依存を矢印にする。手動の承認はひし形にする |
+| 切り替えの手順が分かれる（ブルーグリーン、カナリア、移行の段階） | `stateDiagram-v2` か `sequenceDiagram` | 段階を状態に、切り替えの条件を遷移のラベルにする。誰がいつ何をするかが大事なら `sequenceDiagram` にする |
+
+### 図にしないもの
+
+- タグ、説明、変数の既定値だけの変更
+- プロバイダーやモジュールのバージョンの更新、lock ファイルの変更
+- 1つのリソースの中で閉じる設定値の変更（インスタンスのサイズ、保持期間など）。差分を読めば分かる
+- `terraform plan` の結果がないと分からないこと。作り直しになるかどうかは、差分（`moved` ブロック、作り直しになると分かっている属性の変更など）から言えるときだけ書く
+
+### 例
+
+#### ネットワークの構成（`flowchart LR` と `subgraph`）
+
+```mermaid
+flowchart LR
+  U[利用者] -->|443| LB[aws_lb.api]
+  subgraph vpc["VPC"]
+    subgraph pub["public サブネット"]
+      LB
+    end
+    subgraph priv["private サブネット"]
+      ECS["aws_ecs_service.api"]
+      RDS[("aws_db_instance.main")]
+    end
+  end
+  LB -->|8080| ECS
+  ECS -->|"5432（新規に許可）"| RDS
+```
+
+#### 権限（`flowchart LR`）
+
+```mermaid
+flowchart LR
+  T["aws_ecs_task_definition.api"] --> R["aws_iam_role.api_task"]
+  R -->|"s3:GetObject"| B["aws_s3_bucket.assets"]
+  R -->|"s3:PutObject（新規）"| B
+  R -->|"sqs:SendMessage（削除）"| Q["aws_sqs_queue.jobs"]
+```
+
+#### リソースの移動（`moved`）
+
+```mermaid
+flowchart LR
+  subgraph 前
+    direction TB
+    O1["aws_s3_bucket.logs"]
+    O2["aws_s3_bucket_policy.logs"]
+  end
+  subgraph 後
+    direction TB
+    N1["module.logging.aws_s3_bucket.this"]
+    N2["module.logging.aws_s3_bucket_policy.this（再作成）"]
+  end
+  O1 -->|moved| N1
+  O2 -.->|moved なし| N2
+```
+
+#### デプロイの流れ（`flowchart LR`）
+
+```mermaid
+flowchart LR
+  P[plan] --> S[apply: staging]
+  S --> A{承認}
+  A -->|承認| PR[apply: production]
+  A -->|却下| X[止める]
+```
