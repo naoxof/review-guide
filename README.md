@@ -27,9 +27,44 @@ GitHub の PR を人間がレビューするための artifact（レビューガ
 
 ## インストール
 
+次のどれかの方法で入れます。
+
+### Claude Code のプラグインとして入れる
+
+Claude Code で次のコマンドを実行します。
+
+```
+/plugin marketplace add naoxof/review-guide
+/plugin install review-guide@review-guide
+```
+
+Claude Code 2.1.275 以降なら、次の1行でも入れられます。
+
+```
+/plugin install review-guide --marketplace naoxof/review-guide
+```
+
+プラグインとして入れたときは、スキルを `/review-guide:review-guide` で呼び出します。
+
+### npx skills で入れる
+
+```bash
+npx skills add naoxof/review-guide
+```
+
+### gh skill で入れる
+
+GitHub CLI の `gh skill`（プレビュー版）で入れます。
+
+```bash
+gh skill install naoxof/review-guide review-guide --agent claude-code --scope user
+```
+
+### 手で入れる
+
 ```bash
 git clone https://github.com/naoxof/review-guide.git
-ln -s "$(pwd)/review-guide" ~/.claude/skills/review-guide
+ln -s "$(pwd)/review-guide/skills/review-guide" ~/.claude/skills/review-guide
 ```
 
 ## 使い方
@@ -54,13 +89,18 @@ Claude は次の順に進め、最後に artifact のリンクを返します。
 
 | パス | 内容 |
 | --- | --- |
-| `SKILL.md` | Claude が読む手順 |
-| `references/plan-schema.md` | `plan.json` の書き方 |
-| `scripts/build.py` | 差分を hunk に分け、`plan.json` と合わせて `review.html` を組み立てる |
-| `assets/template.html` | レビューガイドの画面 |
-| `assets/i18n/` | 画面の固定の文言（`ja.json`、`en.json`） |
+| `skills/review-guide/SKILL.md` | Claude が読む手順 |
+| `skills/review-guide/references/plan-schema.md` | `plan.json` の書き方 |
+| `skills/review-guide/scripts/build.py` | 差分を hunk に分け、`plan.json` と合わせて `review.html` を組み立てる |
+| `skills/review-guide/assets/template.html` | レビューガイドの画面 |
+| `skills/review-guide/assets/i18n/` | 画面の固定の文言（`ja.json`、`en.json`） |
+| `.claude-plugin/` | Claude Code のプラグインとマーケットプレイスの定義 |
 
 ## 制約
 
 - シンタックスハイライトは、highlight.js の標準の言語の組み合わせに入っている言語だけに付きます
 - Claude への質問は、artifact から Claude に質問できる環境でだけ表示されます
+
+## ライセンス
+
+MIT License です。詳しくは [LICENSE](LICENSE) を見てください。

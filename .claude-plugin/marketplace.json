@@ -1,0 +1,13 @@
+{
+  "name": "review-guide",
+  "owner": {
+    "name": "naoxof"
+  },
+  "plugins": [
+    {
+      "name": "review-guide",
+      "source": "./",
+      "description": "GitHub の PR を、変更点ごとに差分をスライドのように見せるレビューガイドの artifact にする"
+    }
+  ]
+}

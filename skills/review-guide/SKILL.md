@@ -1,6 +1,7 @@
 ---
 name: review-guide
 description: GitHub の PR の URL を受け取り、人間がレビューするための artifact（変更点ごとに差分をスライドのように見せるレビューガイド）を作る。PR の概要（背景と目的）の説明、行へのコメント、artifact の中から Claude への質問、コメントの JSON の書き出しができる。PR の URL を渡されて「レビューを手伝って」「レビューガイドを作って」「PR を読みやすくして」と頼まれたとき、または /review-guide で使う。PR へのレビューの送信はこのスキルでは扱わない。
+license: MIT
 ---
 
 # review-guide
