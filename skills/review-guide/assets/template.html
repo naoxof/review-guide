@@ -29,6 +29,9 @@
   --k-good: #448361;     --k-good-bg: rgba(68, 131, 97, 0.13);
   --hl-kw: #cf222e; --hl-str: #0a3069; --hl-com: #6e7781; --hl-fn: #8250df; --hl-num: #0550ae; --hl-type: #953800;
   --shadow: 0 1px 2px rgba(15, 15, 15, 0.06), 0 4px 16px rgba(15, 15, 15, 0.06);
+  --dg-add-fill: #dafbe1; --dg-add-line: #1a7f37;
+  --dg-del-fill: #ffebe9; --dg-del-line: #cf222e;
+  --dg-chg-fill: #fff8c5; --dg-chg-line: #9a6700;
   --font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --side-w: 272px;
@@ -50,6 +53,9 @@
     --k-good: #5fa97f;     --k-good-bg: rgba(95, 169, 127, 0.18);
     --hl-kw: #ff7b72; --hl-str: #a5d6ff; --hl-com: #8b949e; --hl-fn: #d2a8ff; --hl-num: #79c0ff; --hl-type: #ffa657;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 20px rgba(0, 0, 0, 0.35);
+    --dg-add-fill: #1b3a26; --dg-add-line: #3fb950;
+    --dg-del-fill: #42201f; --dg-del-line: #f85149;
+    --dg-chg-fill: #3b3216; --dg-chg-line: #d29922;
     color-scheme: dark;
   }
 }
@@ -68,6 +74,9 @@
   --k-good: #5fa97f;     --k-good-bg: rgba(95, 169, 127, 0.18);
   --hl-kw: #ff7b72; --hl-str: #a5d6ff; --hl-com: #8b949e; --hl-fn: #d2a8ff; --hl-num: #79c0ff; --hl-type: #ffa657;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 20px rgba(0, 0, 0, 0.35);
+  --dg-add-fill: #1b3a26; --dg-add-line: #3fb950;
+  --dg-del-fill: #42201f; --dg-del-line: #f85149;
+  --dg-chg-fill: #3b3216; --dg-chg-line: #d29922;
   color-scheme: dark;
 }
 
@@ -155,6 +164,14 @@ h1.title { font-size: 34px; line-height: 1.25; font-weight: 700; margin: 0 0 12p
 .about-diagram { margin: 0 0 36px; }
 .diagram .svg { display: flex; justify-content: center; min-height: 48px; }
 .diagram .svg svg { max-width: 100%; height: auto; }
+.diagram .legend { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.diagram .legend span { display: inline-flex; align-items: center; gap: 6px; }
+.diagram .legend i { width: 14px; height: 10px; border-radius: 2px; border: 1.5px solid; }
+.diagram .legend .added i { background: var(--dg-add-fill); border-color: var(--dg-add-line); }
+.diagram .legend .removed i { background: var(--dg-del-fill); border-color: var(--dg-del-line); border-style: dashed; }
+.diagram .legend .changed i { background: var(--dg-chg-fill); border-color: var(--dg-chg-line); }
+/* classDef on a flowchart edge also sets fill; keep edge paths unfilled */
+.diagram .svg .edgePaths path, .diagram .svg path.flowchart-link { fill: none !important; }
 .diagram figcaption { margin-top: 10px; font-size: 14px; color: var(--muted); text-align: center; }
 .diagram pre.src { margin: 0; font-family: var(--mono); font-size: 13px; line-height: 1.5; color: var(--code-fg); background: var(--code-bg); border-radius: 6px; padding: 12px 14px; white-space: pre; overflow-x: auto; width: 100%; }
 
@@ -429,7 +446,7 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
 
   // ---------- diagrams (Mermaid, loaded only when the plan has one) ----------
   // Rendered with the page's CSS colors; re-rendered when the light/dark theme changes.
-  const MERMAID_SRC = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js";
+  const MERMAID_SRC = "https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js";
   const svgCache = new Map();
   let mermaidP = null, diagramSeq = 0;
   function loadMermaid() {
@@ -453,20 +470,47 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
       actorBkg: v("--side"), actorBorder: v("--faint"), actorTextColor: v("--fg"), signalColor: v("--muted"), signalTextColor: v("--fg"),
     };
   }
+  // Diff highlighting: the plan marks nodes/edges with the classes added / removed / changed
+  // (flowchart, stateDiagram) or wraps messages in `rect added` (sequenceDiagram).
+  // The colors come from the page's CSS, so they follow the light/dark theme.
+  const DIFF_KINDS = ["added", "removed", "changed"];
+  function diffColors() {
+    const cs = getComputedStyle(document.documentElement), v = k => cs.getPropertyValue(k).trim();
+    const pick = k => ({ fill: v(`--dg-${k}-fill`), line: v(`--dg-${k}-line`) });
+    return { added: pick("add"), removed: pick("del"), changed: pick("chg"), fg: v("--fg") };
+  }
+  function diffKindsIn(code) {
+    return DIFF_KINDS.filter(k => new RegExp(`:::${k}\\b|^\\s*class\\s.*\\b${k}\\s*;?\\s*$|^\\s*rect\\s+${k}\\s*$`, "m").test(code));
+  }
+  function withDiffStyles(code, c) {
+    // sequenceDiagram's rect takes rgb()/rgba(), not hex
+    const rgb = h => /^#[0-9a-f]{6}$/i.test(h) ? `rgb(${[1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(", ")})` : h;
+    let out = code.replace(/^(\s*)rect\s+(added|removed|changed)\s*$/gm, (_, sp, k) => `${sp}rect ${rgb(c[k].fill)}`);
+    const first = (code.split("\n").map(l => l.trim()).find(l => l && !l.startsWith("%%")) || "").split(/\s/)[0];
+    if (/^(flowchart|graph|stateDiagram)/.test(first)) {
+      for (const k of DIFF_KINDS) {
+        out += `\n  classDef ${k} fill:${c[k].fill},stroke:${c[k].line},color:${c.fg},stroke-width:2px${k === "removed" ? ",stroke-dasharray:5 4" : ""}`;
+      }
+    }
+    return out;
+  }
   function diagramFigure(dg, extraClass) {
     const code = typeof dg === "string" ? dg : dg?.code;
     if (!code) return null;
     const box = el("div", { class: "svg", role: "img", "aria-label": dg.caption || "" });
-    const fig = el("figure", { class: "diagram" + (extraClass ? " " + extraClass : "") }, box,
+    const kinds = diffKindsIn(code);
+    const legend = kinds.length ? el("div", { class: "legend" }, kinds.map(k => el("span", { class: k }, el("i"), T("diagram." + k)))) : null;
+    const fig = el("figure", { class: "diagram" + (extraClass ? " " + extraClass : "") }, box, legend,
       dg.caption ? el("figcaption", { text: dg.caption }) : null);
     const tv = themeVars();
-    const key = JSON.stringify([code, tv]);
+    const dc = diffColors();
+    const key = JSON.stringify([code, tv, dc]);
     const fallback = () => box.replaceChildren(el("pre", { class: "src", text: code }));
     if (svgCache.has(key)) { box.innerHTML = svgCache.get(key); return fig; }
     const id = "rg-dg-" + (++diagramSeq);
     loadMermaid().then(async m => {
       m.initialize({ startOnLoad: false, securityLevel: "strict", theme: "base", themeVariables: tv, flowchart: { htmlLabels: false } });
-      const { svg } = await m.render(id, code);
+      const { svg } = await m.render(id, withDiffStyles(code, dc));
       svgCache.set(key, svg);
       box.innerHTML = svg;
     }).catch(() => {

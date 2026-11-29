@@ -197,6 +197,8 @@ def check_diagram(dg, where: str):
               f"（{', '.join(MERMAID_KINDS)} のどれかを使ってください）")
     if code.count("\n") + 1 > 40:
         print(f"warning: {where}: diagram が {code.count(chr(10)) + 1} 行あります。要素を絞ってください")
+    if re.search(r"^\s*(classDef|style|linkStyle)\b", code, re.M):
+        print(f"warning: {where}: diagram に classDef・style・linkStyle があります。色は added・removed・changed のクラスで付けてください")
     out = {"code": code}
     if dg.get("caption"):
         out["caption"] = str(dg["caption"])

@@ -74,9 +74,9 @@
 - どの場面でどの図を使うかの目安と例は `diagrams.md` にある
 - 1行の修正、文言・設定・ドキュメントの変更、テストの追加など、図がなくても分かる変更には付けない。全部のスライドに付けない
 - 1つのスライドに図は1つ。ノードは10個くらいまでにし、その変更点に関係するところだけを描く
-- PR の前後で構造が変わるときは、変わったところが分かるように描く（新しく加わったノードに「新規」と書く、`subgraph` で前と後を分けるなど）
+- PR の前と後で2つの図を描かず、PR の後の形を1つの図に描き、PR で変わったところにだけ色を付ける。追加したものに `added`、削除したものに `removed`、変えたものに `changed` のクラスを付ける。書き方は `diagrams.md` の「差分の色分け」にある
 - ノードの名前は差分の型名・関数名と合わせる。ラベルは `lang` の言語で書く
-- 使う図の種類は `flowchart`（`graph`）・`sequenceDiagram`・`stateDiagram-v2`・`classDiagram`・`erDiagram`。色やスタイル（`style`、`classDef`）は指定しない。画面のテーマの色で描かれる
+- 使う図の種類は `flowchart`（`graph`）・`sequenceDiagram`・`stateDiagram-v2`・`classDiagram`・`erDiagram`。色は上の3つのクラスでだけ付け、`classDef`・`style`・`linkStyle` は書かない。テンプレートが画面のテーマに合わせて色を付け、凡例も出す
 - ラベルに `(`・`)`・`{`・`}`・`"` などの記号を含めるときは、`A["SessionStore.get()"]` のように `"` で囲む
 - 図は Mermaid を CDN から読み込んで描く。読み込めない環境では Mermaid のコードがそのまま出る
 - 「Claude に質問」では、そのスライドの図のコードも Claude に渡す
