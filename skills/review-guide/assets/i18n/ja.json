@@ -95,5 +95,8 @@
   "other.title": "その他の変更",
   "other.summary": "他の変更点に含まれない差分です。",
   "file.also": "他の変更点:",
-  "file.inSlide": "変更点 {i}「{title}」で表示"
+  "file.inSlide": "変更点 {i}「{title}」で表示",
+  "diagram.added": "追加",
+  "diagram.removed": "削除",
+  "diagram.changed": "変更"
 }

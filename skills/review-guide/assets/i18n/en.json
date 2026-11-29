@@ -95,5 +95,8 @@
   "other.title": "Other changes",
   "other.summary": "Diffs not included in any other change.",
   "file.also": "Also in:",
-  "file.inSlide": "Show in change point {i}: {title}"
+  "file.inSlide": "Show in change point {i}: {title}",
+  "diagram.added": "Added",
+  "diagram.removed": "Removed",
+  "diagram.changed": "Changed"
 }
