@@ -85,6 +85,35 @@ Claude は次の順に進め、最後に artifact のリンクを返します。
 4. `build.py` で `review.html` を組み立てる
 5. artifact として公開する
 
+PR の URL を渡してから、PR にレビューコメントを返すまでの流れは次のとおりです。灰色で囲んだ部分はこのスキルの範囲外で、書き出した JSON の使い道の一例です。
+
+```mermaid
+sequenceDiagram
+    actor R as レビュアー
+    participant C as Claude Code
+    participant G as GitHub
+    participant A as artifact
+
+    R->>C: /review-guide <PR の URL>
+    C->>G: PR のメタデータと差分を取得する
+    G-->>C: pr.json・pr.diff
+    Note over C: build.py --annotate で hunk に分け、PR 全体を読む
+    Note over C: plan.json を書き、build.py で review.html を組み立てる
+    C->>A: review.html を公開する
+    C-->>R: artifact のリンク
+    R->>A: 変更点を順に読み、差分の行にコメントを書く
+    opt 分からないところがあるとき
+        R->>A: 変更点について Claude に質問する
+        A-->>R: Claude の回答
+    end
+    R->>A: 「レビューのまとめ」で総評と判定を書く
+    A-->>R: コメントの JSON をコピーする
+    rect rgba(128, 128, 128, 0.15)
+        R->>C: JSON を渡し、PR へのレビューの送信を頼む
+        C->>G: レビューコメントを送信する
+    end
+```
+
 ## ファイル
 
 | パス | 内容 |
