@@ -179,6 +179,30 @@ def load_ui(plan: dict) -> tuple[str, dict]:
     return lang, ui
 
 
+MERMAID_KINDS = ("flowchart", "graph", "sequenceDiagram", "stateDiagram", "stateDiagram-v2", "classDiagram", "erDiagram")
+
+
+def check_diagram(dg, where: str):
+    """diagram を {"code", "caption"} にそろえる。文字列だけのときは code とみなす。"""
+    if dg is None:
+        return None
+    if isinstance(dg, str):
+        dg = {"code": dg}
+    if not isinstance(dg, dict) or not isinstance(dg.get("code"), str) or not dg["code"].strip():
+        fail(f"{where}: diagram には Mermaid のコードを code に入れてください")
+    code = dg["code"].strip()
+    first = next((l.strip() for l in code.splitlines() if l.strip() and not l.strip().startswith("%%")), "")
+    if not first.startswith(MERMAID_KINDS):
+        print(f"warning: {where}: diagram の図の種類「{first.split()[0] if first else ''}」は想定外です"
+              f"（{', '.join(MERMAID_KINDS)} のどれかを使ってください）")
+    if code.count("\n") + 1 > 40:
+        print(f"warning: {where}: diagram が {code.count(chr(10)) + 1} 行あります。要素を絞ってください")
+    out = {"code": code}
+    if dg.get("caption"):
+        out["caption"] = str(dg["caption"])
+    return out
+
+
 def fail(msg: str) -> None:
     sys.exit(f"error: {msg}")
 
@@ -272,7 +296,7 @@ def main() -> None:
         for k in notes:
             if k not in hunks and k not in file_meta:
                 warnings.append(f"notes のキー {k} は hunk ID でもファイルでもありません")
-        return {
+        out = {
             "id": f"s{idx + 1}",
             "title": slide["title"],
             "summary": slide.get("summary", ""),
@@ -281,6 +305,10 @@ def main() -> None:
             "collapsed": slide.get("collapsed", []),
             "refs": refs,
         }
+        dg = check_diagram(slide.get("diagram"), f"スライド {idx + 1}「{slide.get('title')}」")
+        if dg:
+            out["diagram"] = dg
+        return out
 
     for i, s in enumerate(plan["slides"]):
         if not s.get("title"):
@@ -299,6 +327,12 @@ def main() -> None:
             "files": rest_files,
         }, len(out_slides)))
 
+    about = dict(plan.get("about", {}))
+    if "diagram" in about:
+        about["diagram"] = check_diagram(about["diagram"], "about")
+        if not about["diagram"]:
+            del about["diagram"]
+
     data = {
         "version": 1,
         "lang": lang,
@@ -309,7 +343,7 @@ def main() -> None:
             "head": pr.get("head"), "base": pr.get("base"), "headSha": pr.get("headSha"),
             "additions": pr.get("additions"), "deletions": pr.get("deletions"), "changedFiles": pr.get("changedFiles"),
         },
-        "about": plan.get("about", {}),
+        "about": about,
         "slides": out_slides,
         "files": file_meta,
         "hunks": hunks,
