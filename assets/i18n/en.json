@@ -87,14 +87,13 @@
   "verdict.REQUEST_CHANGES": "Request changes",
   "fin.export": "Export",
   "fin.copy": "Copy JSON",
-  "fin.copied": "Copied. Paste it into your Claude session.",
+  "fin.copied": "Copied.",
   "fin.selected": "Text selected. Press ⌘C (Ctrl+C) to copy.",
   "pager.prev": "Previous",
   "pager.next": "Next",
   "pager.aria": "Previous and next change",
   "other.title": "Other changes",
   "other.summary": "Diffs not included in any other change.",
-  "post.unplaced": "Comments that could not be attached to a line",
   "file.also": "Also in:",
   "file.inSlide": "Show in change point {i}: {title}"
 }

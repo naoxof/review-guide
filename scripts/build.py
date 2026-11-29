@@ -1,8 +1,17 @@
 #!/usr/bin/env python3
-"""fetch_pr.py の出力と plan.json から、レビュー用の artifact（HTML）を組み立てる。
+"""PR の差分と plan.json から、レビュー用の artifact（HTML）を組み立てる。
 
 使い方:
+    python3 build.py <作業ディレクトリ> --annotate
+        pr.diff を hunk に分け、hunk ごとに ID（H1, H2, ...）を付けた diff_annotated.txt を書き出す。
+        plan.json はこれを読んで書く
     python3 build.py <作業ディレクトリ> [--plan plan.json] [--out review.html]
+        pr.json・pr.diff・plan.json から artifact を組み立てる
+
+作業ディレクトリに置くもの:
+    pr.json   PR のメタデータ。url, owner, repo, number, title, body, author, head, base, headSha
+              （gh pr view --json の headRefName・baseRefName・headRefOid、author.login の形でもよい）
+    pr.diff   PR の差分（unified diff）
 
 plan.json の形は references/plan-schema.md を参照。
 どのスライドにも入っていない hunk は「その他の変更」スライドに自動で入れる。
@@ -10,12 +19,138 @@ plan.json の形は references/plan-schema.md を参照。
 import argparse
 import html
 import json
+import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "assets" / "template.html"
 I18N = ROOT / "assets" / "i18n"
+HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$")
+
+
+def parse_diff(text: str) -> list[dict]:
+    files: list[dict] = []
+    cur = None
+    hunk = None
+    o = n = 0
+    hid = 0
+    for raw in text.split("\n"):
+        if raw.startswith("diff --git "):
+            m = re.match(r"diff --git a/(.*) b/(.*)$", raw)
+            cur = {
+                "path": m.group(2) if m else raw[11:],
+                "oldPath": m.group(1) if m else None,
+                "status": "modified",
+                "binary": False,
+                "additions": 0,
+                "deletions": 0,
+                "hunks": [],
+            }
+            files.append(cur)
+            hunk = None
+            continue
+        if cur is None:
+            continue
+        if hunk is None:
+            if raw.startswith("new file mode"):
+                cur["status"] = "added"
+                continue
+            if raw.startswith("deleted file mode"):
+                cur["status"] = "deleted"
+                continue
+            if raw.startswith("rename from "):
+                cur["status"] = "renamed"
+                cur["oldPath"] = raw[len("rename from "):]
+                continue
+            if raw.startswith("rename to "):
+                cur["path"] = raw[len("rename to "):]
+                continue
+            if raw.startswith("Binary files"):
+                cur["binary"] = True
+                continue
+            if raw.startswith("--- ") or raw.startswith("+++ ") or raw.startswith("index ") \
+                    or raw.startswith("similarity index") or raw.startswith("old mode") \
+                    or raw.startswith("new mode"):
+                continue
+        m = HUNK_RE.match(raw)
+        if m:
+            hid += 1
+            o, n = int(m.group(1)), int(m.group(3))
+            hunk = {
+                "id": f"H{hid}",
+                "header": raw,
+                "context": m.group(5),
+                "lines": [],
+            }
+            cur["hunks"].append(hunk)
+            continue
+        if hunk is None or raw == "":
+            continue
+        t = raw[0]
+        s = raw[1:]
+        if t == "+":
+            hunk["lines"].append({"t": "+", "n": n, "s": s})
+            n += 1
+            cur["additions"] += 1
+        elif t == "-":
+            hunk["lines"].append({"t": "-", "o": o, "s": s})
+            o += 1
+            cur["deletions"] += 1
+        elif t == " ":
+            hunk["lines"].append({"t": " ", "o": o, "n": n, "s": s})
+            o += 1
+            n += 1
+        elif t == "\\":
+            hunk["lines"].append({"t": "\\", "s": s.strip()})
+    for f in files:
+        if f["status"] == "renamed" and f["oldPath"] == f["path"]:
+            f["status"] = "modified"
+        if f["status"] == "modified" and f["oldPath"] == f["path"]:
+            f["oldPath"] = None
+    return files
+
+
+def annotate(files: list[dict]) -> str:
+    out = []
+    for f in files:
+        label = f["status"]
+        if f["oldPath"] and f["oldPath"] != f["path"]:
+            label += f" from {f['oldPath']}"
+        out.append(f"=== FILE {f['path']} ({label}, +{f['additions']} -{f['deletions']})")
+        if f["binary"]:
+            out.append("  (binary)")
+        for h in f["hunks"]:
+            out.append(f"--- [{h['id']}] {h['header']}  ({len(h['lines'])} lines)")
+            for ln in h["lines"]:
+                out.append(f"{ln['t']}{ln['s']}")
+        out.append("")
+    return "\n".join(out)
+
+
+def load_pr(wd: Path, files: list[dict]) -> dict:
+    """pr.json を読む。gh pr view --json の項目名でも受け付ける"""
+    f = wd / "pr.json"
+    if not f.exists():
+        fail(f"{f} がありません")
+    pr = json.loads(f.read_text())
+    author = pr.get("author")
+    pr["author"] = author.get("login") if isinstance(author, dict) else author
+    pr.setdefault("head", pr.get("headRefName"))
+    pr.setdefault("base", pr.get("baseRefName"))
+    pr.setdefault("headSha", pr.get("headRefOid"))
+    m = re.match(r"https?://[^/]+/([^/]+)/([^/]+)/pull/(\d+)", pr.get("url") or "")
+    if m:
+        pr.setdefault("owner", m.group(1))
+        pr.setdefault("repo", m.group(2))
+        pr.setdefault("number", int(m.group(3)))
+    missing = [k for k in ("url", "owner", "repo", "number", "title") if not pr.get(k)]
+    if missing:
+        fail(f"pr.json に {', '.join(missing)} がありません")
+    pr.setdefault("additions", sum(x["additions"] for x in files))
+    pr.setdefault("deletions", sum(x["deletions"] for x in files))
+    pr.setdefault("changedFiles", len(files))
+    return pr
 
 
 def load_ui(plan: dict) -> tuple[str, dict]:
@@ -53,13 +188,25 @@ def main() -> None:
     ap.add_argument("workdir", type=Path)
     ap.add_argument("--plan", type=Path)
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--annotate", action="store_true")
     a = ap.parse_args()
     wd: Path = a.workdir
     plan_path = a.plan or wd / "plan.json"
     out_path = a.out or wd / "review.html"
 
-    pr = json.loads((wd / "pr.json").read_text())
-    files = json.loads((wd / "diff.json").read_text())
+    diff_path = wd / "pr.diff"
+    if not diff_path.exists():
+        fail(f"{diff_path} がありません")
+    files = parse_diff(diff_path.read_text())
+    if not files:
+        fail(f"{diff_path} に差分がありません")
+    pr = load_pr(wd, files)
+    if a.annotate:
+        (wd / "diff_annotated.txt").write_text(annotate(files))
+        n_hunks = sum(len(f["hunks"]) for f in files)
+        print(f"{pr['owner']}/{pr['repo']}#{pr['number']}: {pr['title']}")
+        print(f"files={len(files)} hunks={n_hunks} +{pr['additions']} -{pr['deletions']} -> {wd / 'diff_annotated.txt'}")
+        return
     plan = json.loads(plan_path.read_text())
     lang, ui = load_ui(plan)
 
@@ -159,9 +306,8 @@ def main() -> None:
         "pr": {
             "url": pr["url"], "owner": pr["owner"], "repo": pr["repo"], "number": pr["number"],
             "title": pr["title"], "body": pr.get("body", ""), "author": pr.get("author"),
-            "head": pr.get("headRefName"), "base": pr.get("baseRefName"), "headSha": pr.get("headRefOid"),
-            "additions": pr.get("additions"), "deletions": pr.get("deletions"),
-            "changedFiles": pr.get("changedFiles"), "commits": pr.get("commits", []),
+            "head": pr.get("head"), "base": pr.get("base"), "headSha": pr.get("headSha"),
+            "additions": pr.get("additions"), "deletions": pr.get("deletions"), "changedFiles": pr.get("changedFiles"),
         },
         "about": plan.get("about", {}),
         "slides": out_slides,

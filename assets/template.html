@@ -1030,7 +1030,7 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
     return {
       type: "review-guide/v1",
       lang: D.lang || "en",
-      labels: { ...Object.fromEntries(KINDS.map(k => [k.k, k.label])), unplaced: T("post.unplaced") },
+      labels: Object.fromEntries(KINDS.map(k => [k.k, k.label])),
       pr: { url: PR.url, owner: PR.owner, repo: PR.repo, number: PR.number, headSha: PR.headSha },
       verdict: S.verdict,
       summary: S.summary.trim(),

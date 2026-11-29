@@ -87,14 +87,13 @@
   "verdict.REQUEST_CHANGES": "変更を要求",
   "fin.export": "エクスポート",
   "fin.copy": "JSON をコピー",
-  "fin.copied": "コピーしました。Claude のセッションに貼り付けてください。",
+  "fin.copied": "コピーしました。",
   "fin.selected": "テキストを選択しました。⌘C（Ctrl+C）でコピーしてください。",
   "pager.prev": "前へ",
   "pager.next": "次へ",
   "pager.aria": "前後の変更点",
   "other.title": "その他の変更",
   "other.summary": "他の変更点に含まれない差分です。",
-  "post.unplaced": "行に紐付けられなかったコメント",
   "file.also": "他の変更点:",
   "file.inSlide": "変更点 {i}「{title}」で表示"
 }
