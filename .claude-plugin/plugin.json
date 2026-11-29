@@ -1,0 +1,15 @@
+{
+  "name": "review-guide",
+  "description": "GitHub の PR を、変更点ごとに差分をスライドのように見せるレビューガイドの artifact にする",
+  "author": {
+    "name": "naoxof"
+  },
+  "homepage": "https://github.com/naoxof/review-guide",
+  "repository": "https://github.com/naoxof/review-guide",
+  "license": "MIT",
+  "keywords": [
+    "code-review",
+    "pull-request",
+    "artifact"
+  ]
+}
