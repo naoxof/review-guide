@@ -98,5 +98,15 @@
   "file.inSlide": "変更点 {i}「{title}」で表示",
   "diagram.added": "追加",
   "diagram.removed": "削除",
-  "diagram.changed": "変更"
+  "diagram.changed": "変更",
+  "review.title": "Claude のレビュー",
+  "review.by": "Claude",
+  "review.procedure": "手順: {p}",
+  "review.adopt": "コメントに採用",
+  "review.toSummary": "総評に追加",
+  "review.adopted": "採用済み",
+  "review.whole": "PR 全体",
+  "review.file": "ファイル全体",
+  "review.outside": "{line}（差分の外）",
+  "review.empty": "指摘はありません。"
 }

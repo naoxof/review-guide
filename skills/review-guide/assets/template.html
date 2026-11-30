@@ -262,6 +262,14 @@ table.diff { width: 100%; border-collapse: collapse; font-family: var(--mono); f
 .form .acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .form .acts .sp { flex: 1; }
 .hint { font-size: 13px; color: var(--faint); }
+/* Claude's review: read-only cards, set apart from the reviewer's own comments by a left rule and a tinted background */
+.card.claude { border-left: 3px solid var(--accent); background: var(--side); }
+.card.claude .by { font-size: 12.5px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+.card.claude .meta .done { font-size: 13px; color: var(--k-good); white-space: nowrap; }
+.file-review { display: flex; flex-direction: column; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.review-sec { margin: 0 0 36px; display: flex; flex-direction: column; gap: 10px; }
+.review-sec .lead { margin: 0; max-width: 46em; }
+.review-sec .clist { margin-top: 4px; }
 
 .slide-foot { margin-top: 8px; display: flex; flex-direction: column; gap: 12px; }
 .ghost-add { align-self: flex-start; color: var(--muted); font-size: 15px; padding: 4px 10px; border-radius: 6px; }
@@ -409,7 +417,7 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
 
   // ---------- state (per viewer, browser storage) ----------
   const KEY = `review-guide:${PR.owner}/${PR.repo}#${PR.number}@${(PR.headSha || "").slice(0, 7)}`;
-  const blank = () => ({ comments: [], viewed: {}, chats: {}, verdict: "COMMENT", summary: "" });
+  const blank = () => ({ comments: [], viewed: {}, chats: {}, verdict: "COMMENT", summary: "", adopted: {} });
   let S = blank();
   try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(blank(), JSON.parse(raw)); } catch (_) {}
   let saveT = 0;
@@ -677,7 +685,9 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
     scrollAskIntoView(slideId);
 
     const dgCode = slide.diagram?.code;
-    const ctx = `# Change the reviewer is looking at: ${slide.title}\n${slide.summary || ""}\n\n${dgCode ? `# Diagram shown to the reviewer (Mermaid)\n${slide.diagram.caption || ""}\n\`\`\`mermaid\n${dgCode}\n\`\`\`\n\n` : ""}# Diff\n${slideDiffText(slide, 60000)}`;
+    const rvs = reviewOn(slideId);
+    const rvText = rvs.length ? `# Claude's earlier review comments on this change (shown to the reviewer)\n${rvs.map(r => `- [${r.kind}] ${reviewWhere(r)}: ${r.body}`).join("\n")}\n\n` : "";
+    const ctx = `# Change the reviewer is looking at: ${slide.title}\n${slide.summary || ""}\n\n${dgCode ? `# Diagram shown to the reviewer (Mermaid)\n${slide.diagram.caption || ""}\n\`\`\`mermaid\n${dgCode}\n\`\`\`\n\n` : ""}${rvText}# Diff\n${slideDiffText(slide, 60000)}`;
     const turns = [{ role: "user", content: RULES() + "\n\n" + ctx }];
     for (const it of chat.slice(-7, -1)) {
       if (it.state !== "done") continue;
@@ -749,6 +759,46 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
 
   // ---------- render ----------
   const commentsOn = slideId => S.comments.filter(c => c.slide === slideId);
+
+  // ---------- Claude's review (from review.json, read-only; the reviewer can adopt items as their own comments) ----------
+  const RV = D.review || null;
+  const RV_ITEMS = RV ? RV.items : [];
+  const reviewOn = slideId => RV_ITEMS.filter(r => r.slide === slideId);
+  const isAdopted = r => !!S.adopted[r.id] && (r.scope === "pr" || S.comments.some(c => c.from === r.id));
+  function reviewWhere(r) {
+    if (r.scope === "line") return rangeLabel(r.path, r.hid, r.a, r.b);
+    if (r.scope === "file") return r.path.split("/").pop() + " · " + (r.line != null ? T("review.outside", { line: (r.side === "LEFT" ? "L-" : "L") + r.line }) : T("review.file"));
+    if (r.scope === "slide") return T("form.wholeSlide");
+    return T("review.whole");
+  }
+  function adopt(r) {
+    if (r.scope === "pr") {
+      S.summary = (S.summary.trim() ? S.summary.trimEnd() + "\n\n" : "") + r.body;
+    } else if (r.scope === "line") {
+      const L = D.hunks[r.hid].lines, end = lineRef(L[r.b]), start = lineRef(L[r.a]);
+      const c = { id: uid(), from: r.id, slide: r.slide, path: r.path, hid: r.hid, a: r.a, b: r.b, kind: r.kind, body: r.body, side: end.side, line: end.line, code: codeOf(r.hid, r.a, r.b) };
+      if (r.a !== r.b) { c.startSide = start.side; c.startLine = start.line; }
+      S.comments.push(c);
+    } else {
+      const body = r.scope === "file" ? `${r.path}${r.line != null ? ` ${r.side === "LEFT" ? "L-" : "L"}${r.line}` : ""}: ${r.body}` : r.body;
+      S.comments.push({ id: uid(), from: r.id, slide: r.slide, general: true, kind: r.kind, body });
+    }
+    S.adopted[r.id] = true;
+    save(); render();
+  }
+  const withRv = (n, r) => { n.dataset.rv = r.id; return n; };
+  function reviewCard(r, opts = {}) {
+    const done = isAdopted(r);
+    return el("div", { class: "card claude" },
+      el("div", { class: "meta" },
+        el("span", { class: "by", text: T("review.by") }),
+        el("span", { class: "kind " + r.kind, text: KIND_LABEL[r.kind] || r.kind }),
+        opts.where === false ? null : el("span", { text: reviewWhere(r) }),
+        el("span", { class: "sp" }),
+        done ? el("span", { class: "done", text: "✓ " + T("review.adopted") })
+             : el("button", { onclick: () => adopt(r) }, r.scope === "pr" ? T("review.toSummary") : T("review.adopt"))),
+      el("div", { class: "body", text: r.body }));
+  }
 
   function render() {
     const y = window.scrollY;
@@ -888,6 +938,7 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
     blocks.append(...[blk(T("about.context"), A.context), blk(T("about.change"), A.change)].filter(Boolean));
     if (blocks.children.length) root.append(blocks);
     if (A.diagram) root.append(diagramFigure(A.diagram, "about-diagram"));
+    if (RV) root.append(renderReviewOverview());
     if (A.focus?.length) root.append(el("div", { class: "callout" }, el("span", { class: "ic", text: "◎" }),
       el("div", null, el("div", { class: "hint", text: T("about.focus") }), el("ul", { style: "margin:4px 0 0;padding-left:1.2em" }, A.focus.map(t => el("li", { text: t }))))));
     if (A.glossary?.length) {
@@ -907,6 +958,35 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
     root.append(toc);
   }
 
+  function renderReviewOverview() {
+    const sec = el("section", { class: "review-sec" });
+    sec.append(el("h2", { class: "sec", style: "margin:0", text: T("review.title") }));
+    if (RV.procedure) sec.append(el("div", { class: "hint", text: T("review.procedure", { p: RV.procedure }) }));
+    if (RV.summary) sec.append(el("p", { class: "lead", text: RV.summary }));
+    for (const r of RV_ITEMS.filter(r => r.scope === "pr")) sec.append(reviewCard(r, { where: false }));
+    const rest = pages.filter(p => p.kind === "slide").flatMap(p => reviewOn(p.id));
+    if (rest.length) {
+      const tally = el("div", { class: "tally" });
+      for (const k of KINDS) {
+        const n = RV_ITEMS.filter(r => r.kind === k.k).length;
+        if (n) tally.append(el("span", { class: "kind " + k.k, text: `${k.label} ${n}` }));
+      }
+      sec.append(tally);
+      const list = el("div", { class: "clist" });
+      for (const r of rest) list.append(el("button", { class: "crow", onclick: () => goReview(r) },
+        el("span", { class: "kind " + r.kind, text: KIND_LABEL[r.kind] }),
+        el("span", { class: "where", text: (pageById[r.slide]?.title || "") + " · " + reviewWhere(r) + (isAdopted(r) ? " · ✓ " + T("review.adopted") : "") }),
+        el("span", { class: "bd", text: r.body })));
+      sec.append(list);
+    } else if (!RV_ITEMS.length) sec.append(el("div", { class: "hint", text: T("review.empty") }));
+    return sec;
+  }
+  function goReview(r) {
+    if (r.path) openFiles[r.slide + "|" + r.path] = true;
+    go(r.slide);
+    requestAnimationFrame(() => document.querySelector(`[data-rv="${r.id}"]`)?.scrollIntoView({ block: "center" }));
+  }
+
   function renderSlide(root, s) {
     const head = el("div", { class: "slide-head" },
       el("div", { class: "eyebrow", text: T("slide.eyebrow", { i: s.index, n: D.slides.length }) }),
@@ -918,6 +998,7 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
     for (const r of s.refs) root.append(renderFile(s, r));
 
     const foot = el("div", { class: "slide-foot" });
+    for (const r of reviewOn(s.id).filter(r => r.scope === "slide")) foot.append(withRv(reviewCard(r), r));
     for (const c of commentsOn(s.id).filter(c => c.general)) foot.append(editing === c.id ? commentForm(s.id, null, null, c) : card(c));
     if (draft?.general && draft.slide === s.id) foot.append(commentForm(s.id, null, null));
     else foot.append(el("button", { class: "ghost-add", onclick: () => { draft = { slide: s.id, general: true, kind: "question", body: "" }; editing = null; render(); } }, T("slide.generalAdd")));
@@ -950,6 +1031,8 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
     box.append(head);
     const body = el("div", { class: "file-body" });
     if (s.notes?.[r.path]) body.append(el("div", { class: "note", "data-label": T("note.label"), text: s.notes[r.path] }));
+    const fileRv = reviewOn(s.id).filter(x => x.scope === "file" && x.path === r.path);
+    if (fileRv.length) body.append(el("div", { class: "file-review" }, fileRv.map(x => withRv(reviewCard(x), x))));
     if (f.binary || !r.hunks.length) {
       body.append(el("div", { class: "note", text: f.binary ? T("file.binary") : T("file.noContent") }));
     } else {
@@ -969,8 +1052,9 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
     if (s.notes?.[hid]) tb.append(el("tr", { class: "cmt" }, el("td", { colspan: "3" }, el("div", { class: "note", style: "border:0", "data-label": T("note.label"), text: s.notes[hid] }))));
     const L = h.lines;
     const comments = S.comments.filter(c => c.slide === s.id && c.hid === hid);
+    const rvs = reviewOn(s.id).filter(r => r.scope === "line" && r.hid === hid);
     const big = L.length > BIG_HUNK || (s.collapsed || []).includes(hid);
-    const hasActivity = comments.length || (draft && draft.hid === hid);
+    const hasActivity = comments.length || rvs.length || (draft && draft.hid === hid);
     const showAll = expanded[hid] || !big || hasActivity;
     const cut = showAll ? L.length : 12;
     const sel = draft && draft.slide === s.id && draft.hid === hid ? [Math.min(draft.a, draft.b), Math.max(draft.a, draft.b)] : null;
@@ -992,9 +1076,11 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
       row.append(code);
       tb.append(row);
       const here = comments.filter(c => c.b === i);
+      const rvHere = rvs.filter(r => r.b === i);
       const draftHere = draft && draft.slide === s.id && draft.hid === hid && Math.max(draft.a, draft.b) === i && !editing;
-      if (here.length || draftHere) {
+      if (here.length || rvHere.length || draftHere) {
         const wrap = el("div", { class: "cmt-wrap" });
+        for (const r of rvHere) wrap.append(withRv(reviewCard(r), r));
         for (const c of here) wrap.append(editing === c.id ? commentForm(s.id, path, hid, c) : card(c));
         if (draftHere) wrap.append(commentForm(s.id, path, hid));
         tb.append(el("tr", { class: "cmt" }, el("td", { colspan: "3" }, wrap)));
@@ -1144,6 +1230,16 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
         kind: c.kind, ...where(c), body: c.body, slide: pageById[c.slide]?.title || null, code: c.code,
       })),
       generalComments: S.comments.filter(c => c.general).map(c => ({ kind: c.kind, slide: pageById[c.slide]?.title || null, body: c.body })),
+      claudeReview: RV ? {
+        procedure: RV.procedure || null,
+        summary: RV.summary || null,
+        comments: RV_ITEMS.map(r => ({
+          kind: r.kind, scope: r.scope, path: r.path || null,
+          ...(r.scope === "line" ? (() => { const L = D.hunks[r.hid].lines, e = lineRef(L[r.b]), st = lineRef(L[r.a]);
+            return { line: e.line, side: e.side, ...(r.a !== r.b ? { startLine: st.line, startSide: st.side } : {}) }; })() : r.line != null ? { line: r.line, side: r.side } : {}),
+          slide: pageById[r.slide]?.title || null, body: r.body, adopted: isAdopted(r),
+        })),
+      } : undefined,
       claudeQA: Object.entries(S.chats).flatMap(([sid, list]) => list.filter(x => x.state === "done").map(x => ({
         slide: pageById[sid]?.title || null, ref: x.ref?.label || null, question: x.q, answer: x.a,
       }))),
@@ -1207,6 +1303,7 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
 
   // Prune comments that no longer point at this build's hunks
   S.comments = S.comments.filter(c => c.general ? !!pageById[c.slide] : (!!pageById[c.slide] && !!D.hunks[c.hid]));
+  S.adopted = Object.fromEntries(Object.entries(S.adopted || {}).filter(([id]) => RV_ITEMS.some(r => r.id === id)));
   for (const list of Object.values(S.chats)) for (const it of list) if (it.state === "pending") { it.state = it.a ? "done" : "cancelled"; }
 
   // Re-render diagrams with the new colors when the light/dark theme changes

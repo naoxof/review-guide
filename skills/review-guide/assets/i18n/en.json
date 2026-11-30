@@ -98,5 +98,15 @@
   "file.inSlide": "Show in change point {i}: {title}",
   "diagram.added": "Added",
   "diagram.removed": "Removed",
-  "diagram.changed": "Changed"
+  "diagram.changed": "Changed",
+  "review.title": "Claude's review",
+  "review.by": "Claude",
+  "review.procedure": "Procedure: {p}",
+  "review.adopt": "Adopt as comment",
+  "review.toSummary": "Add to summary",
+  "review.adopted": "Adopted",
+  "review.whole": "Whole PR",
+  "review.file": "Whole file",
+  "review.outside": "{line} (outside the diff)",
+  "review.empty": "No findings."
 }
