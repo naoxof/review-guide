@@ -5,18 +5,20 @@
     python3 build.py <作業ディレクトリ> --annotate
         pr.diff を hunk に分け、hunk ごとに ID（H1, H2, ...）を付けた diff_annotated.txt を書き出す。
         plan.json はこれを読んで書く
-    python3 build.py <作業ディレクトリ> [--plan plan.json] [--out review.html]
-        pr.json・pr.diff・plan.json から artifact を組み立てる
+    python3 build.py <作業ディレクトリ> [--plan plan.json] [--review review.json] [--out review.html] [--no-review]
+        pr.json・pr.diff・plan.json から artifact を組み立てる。review.json（Claude のレビュー）があれば、
+        その指摘を差分の行・ファイル・変更点・PR 全体にコメントとして入れる。--no-review を付けると読み込まない
 
 作業ディレクトリに置くもの:
     pr.json   PR のメタデータ。url, owner, repo, number, title, body, author, head, base, headSha
               （gh pr view --json の headRefName・baseRefName・headRefOid、author.login の形でもよい）
     pr.diff   PR の差分（unified diff）
 
-plan.json の形は references/plan-schema.md を参照。
+plan.json の形は references/plan-schema.md、review.json の形は references/review.md を参照。
 どのスライドにも入っていない hunk は「その他の変更」スライドに自動で入れる。
 """
 import argparse
+import hashlib
 import html
 import json
 import re
@@ -205,6 +207,94 @@ def check_diagram(dg, where: str):
     return out
 
 
+REVIEW_KINDS = ("question", "change", "suggest", "nit", "good")
+
+
+def resolve_review(rv: dict, slides: list[dict], files: list[dict], warnings: list[str]) -> dict:
+    """review.json の指摘を、表示する場所（行・ファイル・変更点・PR 全体）に割り当てる。"""
+    if not isinstance(rv, dict):
+        fail("review.json はオブジェクトにしてください")
+    by_path = {f["path"]: f for f in files}
+    items = []
+    seen_ids: set[str] = set()
+    for i, c in enumerate(rv.get("comments") or []):
+        where = f"review.json の comments[{i}]"
+        if not isinstance(c, dict) or not str(c.get("body") or "").strip():
+            fail(f"{where}: body がありません")
+        kind = c.get("kind")
+        if kind not in REVIEW_KINDS:
+            fail(f"{where}: kind は {', '.join(REVIEW_KINDS)} のどれかにしてください（{kind!r}）")
+        # 採用の状態は閲覧者のブラウザに id で残るので、作り直しても同じ指摘は同じ id になるようにする
+        rid = "r" + hashlib.sha1(json.dumps([kind, c.get("path"), c.get("line"), c["body"]], ensure_ascii=False).encode()).hexdigest()[:10]
+        while rid in seen_ids:
+            rid += "x"
+        seen_ids.add(rid)
+        item = {"id": rid, "kind": kind, "body": str(c["body"]).strip()}
+        slide = None
+        if c.get("slide") is not None:
+            n = c["slide"]
+            if not isinstance(n, int) or not 1 <= n <= len(slides):
+                fail(f"{where}: slide は 1〜{len(slides)} の番号にしてください（{n!r}）")
+            slide = slides[n - 1]
+        path = c.get("path")
+        if not path:
+            if c.get("line") is not None:
+                fail(f"{where}: line には path が要ります")
+            item["scope"] = "slide" if slide else "pr"
+            if slide:
+                item["slide"] = slide["id"]
+            items.append(item)
+            continue
+        if path not in by_path:
+            fail(f"{where}: 差分にないファイル {path}")
+        item["path"] = path
+        line = c.get("line")
+        hid = idx = None
+        side = "LEFT" if str(c.get("side") or "RIGHT").upper() == "LEFT" else "RIGHT"
+        if line is not None:
+            if not isinstance(line, int):
+                fail(f"{where}: line は数にしてください")
+            key, types = ("o", "- ") if side == "LEFT" else ("n", "+ ")
+            for h in by_path[path]["hunks"]:
+                for j, ln in enumerate(h["lines"]):
+                    if ln["t"] in types and ln.get(key) == line:
+                        hid, idx = h["id"], j
+                        break
+                if hid:
+                    break
+            if hid is None:
+                warnings.append(f"{where}: {path} の {'L-' if side == 'LEFT' else 'L'}{line} は差分にないため、ファイル全体への指摘にしました")
+                item["line"] = line
+                item["side"] = side
+        if hid:
+            start = idx
+            sl = c.get("startLine")
+            if sl is not None and sl != line:
+                sside = "LEFT" if str(c.get("startSide") or side).upper() == "LEFT" else "RIGHT"
+                skey, stypes = ("o", "- ") if sside == "LEFT" else ("n", "+ ")
+                lines = next(h for h in by_path[path]["hunks"] if h["id"] == hid)["lines"]
+                cand = [j for j, ln in enumerate(lines) if ln["t"] in stypes and ln.get(skey) == sl and j <= idx]
+                if cand:
+                    start = cand[0]
+                else:
+                    warnings.append(f"{where}: startLine {sl} が line と同じ hunk にないため、1行への指摘にしました")
+            holders = [s for s in slides if any(hid in r["hunks"] for r in s["refs"])]
+            target = slide if slide in holders else holders[0]
+            item.update({"scope": "line", "slide": target["id"], "hid": hid, "a": start, "b": idx})
+        else:
+            holders = [s for s in slides if any(r["path"] == path for r in s["refs"])]
+            target = slide if slide in holders else holders[0]
+            item.update({"scope": "file", "slide": target["id"]})
+        if slide and slide is not target:
+            warnings.append(f"{where}: slide {c['slide']} に {path} がないため、{target['title']} に出します")
+        items.append(item)
+    out = {"items": items}
+    for k in ("procedure", "summary"):
+        if rv.get(k):
+            out[k] = str(rv[k])
+    return out
+
+
 def fail(msg: str) -> None:
     sys.exit(f"error: {msg}")
 
@@ -213,11 +303,16 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("workdir", type=Path)
     ap.add_argument("--plan", type=Path)
+    ap.add_argument("--review", type=Path)
+    ap.add_argument("--no-review", action="store_true")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--annotate", action="store_true")
     a = ap.parse_args()
     wd: Path = a.workdir
     plan_path = a.plan or wd / "plan.json"
+    review_path = a.review or wd / "review.json"
+    if a.review and not a.review.exists():
+        fail(f"{a.review} がありません")
     out_path = a.out or wd / "review.html"
 
     diff_path = wd / "pr.diff"
@@ -335,6 +430,10 @@ def main() -> None:
         if not about["diagram"]:
             del about["diagram"]
 
+    review = None
+    if not a.no_review and review_path.exists():
+        review = resolve_review(json.loads(review_path.read_text()), out_slides, files, warnings)
+
     data = {
         "version": 1,
         "lang": lang,
@@ -350,6 +449,8 @@ def main() -> None:
         "files": file_meta,
         "hunks": hunks,
     }
+    if review:
+        data["review"] = review
 
     blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     page_title = plan.get("pageTitle") or f"{pr['repo']} #{pr['number']}"
@@ -361,7 +462,8 @@ def main() -> None:
 
     for w in warnings:
         print(f"warning: {w}")
-    print(f"slides={len(out_slides)} hunks={len(hunks)} -> {out_path} ({len(page) // 1024} KB)")
+    rv = f" review={len(review['items'])}" if review else ""
+    print(f"slides={len(out_slides)} hunks={len(hunks)}{rv} -> {out_path} ({len(page) // 1024} KB)")
 
 
 if __name__ == "__main__":
