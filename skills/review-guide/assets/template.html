@@ -35,6 +35,7 @@
   --font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --side-w: 272px;
+  --rail-w: 300px;
   --top-h: 52px;
 }
 @media (prefers-color-scheme: dark) {
@@ -213,7 +214,7 @@ h2.sec { font-size: 14px; font-weight: 600; color: var(--muted); margin: 0 0 6px
 .file.closed .file-head { border-bottom: 0; }
 .note { font-size: 15.5px; color: var(--muted); padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--bg); }
 .note[data-label]::before { content: attr(data-label); font-size: 12px; font-weight: 600; color: var(--faint); margin-right: 10px; }
-.file-body { overflow-x: auto; }
+.file-body { overflow-x: auto; container-type: inline-size; }
 table.diff { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 13.5px; line-height: 22px; color: var(--code-fg); tab-size: 4; }
 .diff td { padding: 0; vertical-align: top; }
 .diff .num { width: 1%; min-width: 48px; padding: 0 10px; text-align: right; color: var(--faint); user-select: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -233,7 +234,7 @@ table.diff { width: 100%; border-collapse: collapse; font-family: var(--mono); f
 .diff tr.ln:hover .addc, .addc:focus-visible { opacity: 1; transform: scale(1); }
 @media (hover: none) { .addc { opacity: .55; transform: scale(1); } }
 .diff .cmt td { padding: 0; background: var(--bg); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.cmt-wrap { position: sticky; left: 0; width: min(860px, calc(100vw - 40px)); padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; font-family: var(--font); font-size: 16px; line-height: 1.6; white-space: normal; color: var(--fg); }
+.cmt-wrap { position: sticky; left: 0; width: min(860px, calc(100vw - 40px)); width: min(860px, 100cqw); padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; font-family: var(--font); font-size: 16px; line-height: 1.6; white-space: normal; color: var(--fg); }
 
 /* Comment cards and forms */
 .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; background: var(--bg); }
@@ -270,6 +271,38 @@ table.diff { width: 100%; border-collapse: collapse; font-family: var(--mono); f
 .review-sec { margin: 0 0 36px; display: flex; flex-direction: column; gap: 10px; }
 .review-sec .lead { margin: 0; max-width: 46em; }
 .review-sec .clist { margin-top: 4px; }
+
+/* Comment rail (right): every comment in the PR — the reviewer's and Claude's — grouped by page */
+.rail { position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--top-h)); width: var(--rail-w); flex-shrink: 0; height: calc(100vh - var(--top-h) - env(safe-area-inset-top, 0px));
+  display: flex; flex-direction: column; background: var(--side); border-left: 1px solid var(--line); font-size: 14px;
+  padding-right: env(safe-area-inset-right, 0px); }
+body.rail-off .rail { display: none; }
+.rail-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; flex-shrink: 0; }
+.rail-head h4 { margin: 0; flex: 1; font-size: 12px; font-weight: 600; color: var(--faint); letter-spacing: .04em; }
+.rail-head .x { color: var(--muted); width: 24px; height: 24px; border-radius: 4px; }
+.rail-head .x:hover { background: var(--hover); }
+.rail-filter { display: flex; gap: 4px; padding: 0 12px 8px; flex-shrink: 0; flex-wrap: wrap; }
+.rail-filter button { font-size: 12.5px; padding: 1px 10px; border-radius: 12px; border: 1px solid var(--line); color: var(--muted); }
+.rail-filter button[aria-pressed="true"] { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+.rail-body { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 16px; }
+.rail-grp { margin-top: 10px; }
+.rail-grp > .gh { display: flex; gap: 6px; width: 100%; text-align: left; padding: 4px 6px; border-radius: 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); line-height: 1.4; }
+.rail-grp > .gh:hover { background: var(--hover); }
+.rail-grp > .gh .i { color: var(--faint); font-variant-numeric: tabular-nums; }
+.rail-grp.here > .gh { color: var(--fg); }
+.rail-item { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: 7px 8px 7px 10px; margin-top: 4px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); }
+.rail-item:hover { border-color: var(--faint); }
+.rail-item.claude { border-left: 3px solid var(--accent); padding-left: 8px; }
+.rail-item .meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--faint); }
+.rail-item .meta .by { font-weight: 600; color: var(--accent); }
+.rail-item .meta .done { color: var(--k-good); }
+.rail-item .meta .kind { font-size: 11.5px; padding: 0 7px; }
+.rail-item .where { font-family: var(--mono); font-size: 11.5px; color: var(--faint); overflow-wrap: anywhere; }
+.rail-item .bd { font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.rail-empty { padding: 4px 8px; font-size: 13px; color: var(--faint); }
+@keyframes rg-flash { from { box-shadow: 0 0 0 3px var(--accent); } to { box-shadow: 0 0 0 3px transparent; } }
+.flash { animation: rg-flash 1.4s ease-out; }
+#toFinish[aria-pressed="true"] { background: var(--hover); }
 
 .slide-foot { margin-top: 8px; display: flex; flex-direction: column; gap: 12px; }
 .ghost-add { align-self: flex-start; color: var(--muted); font-size: 15px; padding: 4px 10px; border-radius: 6px; }
@@ -337,6 +370,10 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
 .empty { color: var(--faint); padding: 12px 6px; }
 .tally { display: flex; gap: 8px; flex-wrap: wrap; }
 
+@media (max-width: 1279px) {
+  .rail, body.rail-off .rail { display: flex; position: fixed; z-index: 25; right: 0; max-width: 100vw; transform: translateX(100%); visibility: hidden; transition: transform .18s, visibility .18s; box-shadow: var(--shadow); }
+  .rail.open { transform: none; visibility: visible; }
+}
 @media (max-width: 960px) {
   .top .menu { display: inline-flex; }
   .side { position: fixed; z-index: 25; left: 0; top: calc(env(safe-area-inset-top, 0px) + var(--top-h)); transform: translateX(-100%); transition: transform .18s; box-shadow: var(--shadow); }
@@ -377,12 +414,13 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
   <div class="crumb" id="crumb"></div>
   <div class="right">
     <span class="prog" id="prog"></span>
-    <button class="btn" id="toFinish"><span id="cntLbl"></span> <span class="count" id="cnt">0</span></button>
+    <button class="btn" id="toFinish" aria-controls="rail"><span id="cntLbl"></span> <span class="count" id="cnt">0</span></button>
   </div>
 </header>
 <div class="layout">
   <nav class="side" id="side"></nav>
   <main id="main"></main>
+  <aside class="rail" id="rail"></aside>
 </div>
 
 <script id="rg-data" type="application/json">__DATA__</script>
@@ -417,7 +455,7 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
 
   // ---------- state (per viewer, browser storage) ----------
   const KEY = `review-guide:${PR.owner}/${PR.repo}#${PR.number}@${(PR.headSha || "").slice(0, 7)}`;
-  const blank = () => ({ comments: [], viewed: {}, chats: {}, verdict: "COMMENT", summary: "", adopted: {} });
+  const blank = () => ({ comments: [], viewed: {}, chats: {}, verdict: "COMMENT", summary: "", adopted: {}, railOff: false, railFilter: "all" });
   let S = blank();
   try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(blank(), JSON.parse(raw)); } catch (_) {}
   let saveT = 0;
@@ -737,6 +775,7 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
     S.viewed[id] = true; save();
     if (location.hash.slice(1) !== id) { try { history.replaceState(null, "", "#" + id); } catch (_) { location.hash = id; } }
     document.getElementById("side").classList.remove("open");
+    railEl.classList.remove("open");
     render();
     if (!opts.keepScroll) window.scrollTo(0, 0);
   }
@@ -750,12 +789,13 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
     const t = e.target;
     if (t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable)) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "Escape" && railEl.classList.contains("open")) { e.preventDefault(); toggleRail(false); return; }
     if (e.key === "/") { e.preventDefault(); document.getElementById("side").classList.add("open"); document.getElementById("sideSearch")?.focus(); return; }
     if (e.key === "ArrowRight" || e.key === "]") { e.preventDefault(); step(1); }
     else if (e.key === "ArrowLeft" || e.key === "[") { e.preventDefault(); step(-1); }
   });
   document.getElementById("menuBtn").addEventListener("click", () => document.getElementById("side").classList.toggle("open"));
-  document.getElementById("toFinish").addEventListener("click", () => go("finish"));
+  document.getElementById("toFinish").addEventListener("click", () => toggleRail());
 
   // ---------- render ----------
   const commentsOn = slideId => S.comments.filter(c => c.slide === slideId);
@@ -802,7 +842,7 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
 
   function render() {
     const y = window.scrollY;
-    renderTop(); renderSide();
+    renderTop(); renderSide(); renderRail(); syncRail();
     const main = document.getElementById("main");
     const p = pageById[cur];
     const page = el("div", { class: "page" });
@@ -963,7 +1003,7 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
     sec.append(el("h2", { class: "sec", style: "margin:0", text: T("review.title") }));
     if (RV.procedure) sec.append(el("div", { class: "hint", text: T("review.procedure", { p: RV.procedure }) }));
     if (RV.summary) sec.append(el("p", { class: "lead", text: RV.summary }));
-    for (const r of RV_ITEMS.filter(r => r.scope === "pr")) sec.append(reviewCard(r, { where: false }));
+    for (const r of RV_ITEMS.filter(r => r.scope === "pr")) sec.append(withRv(reviewCard(r, { where: false }), r));
     const rest = pages.filter(p => p.kind === "slide").flatMap(p => reviewOn(p.id));
     if (rest.length) {
       const tally = el("div", { class: "tally" });
@@ -981,10 +1021,110 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
     } else if (!RV_ITEMS.length) sec.append(el("div", { class: "hint", text: T("review.empty") }));
     return sec;
   }
+  function flashTo(sel) {
+    requestAnimationFrame(() => {
+      const n = document.querySelector(sel);
+      if (!n) return;
+      // Scroll the window only: scrollIntoView would also scroll the diff table sideways.
+      const r = n.getBoundingClientRect();
+      window.scrollTo(0, window.scrollY + r.top - Math.max(80, (innerHeight - r.height) / 2));
+      n.classList.remove("flash"); void n.offsetWidth; n.classList.add("flash");
+    });
+  }
   function goReview(r) {
     if (r.path) openFiles[r.slide + "|" + r.path] = true;
     go(r.slide);
-    requestAnimationFrame(() => document.querySelector(`[data-rv="${r.id}"]`)?.scrollIntoView({ block: "center" }));
+    flashTo(`[data-rv="${r.id}"]`);
+  }
+  function goComment(c) {
+    if (c.path) openFiles[c.slide + "|" + c.path] = true;
+    go(c.slide);
+    flashTo(`[data-cid="${c.id}"]`);
+  }
+
+  // ---------- comment rail (right): the reviewer's comments and Claude's review, grouped by page in reading order ----------
+  const WIDE = matchMedia("(min-width: 1280px)");
+  const railEl = document.getElementById("rail");
+  const railShown = () => WIDE.matches ? !S.railOff : railEl.classList.contains("open");
+  function syncRail() {
+    document.body.classList.toggle("rail-off", !!S.railOff);
+    const btn = document.getElementById("toFinish");
+    btn.setAttribute("aria-pressed", String(railShown()));
+    btn.title = T("rail.title");
+  }
+  function toggleRail(on) {
+    const next = on ?? !railShown();
+    if (WIDE.matches) { S.railOff = !next; save(); }
+    else { railEl.classList.toggle("open", next); if (next) document.getElementById("side").classList.remove("open"); }
+    syncRail();
+    if (next) renderRail();
+  }
+  WIDE.addEventListener?.("change", () => { railEl.classList.remove("open"); syncRail(); });
+
+  // Sort key within a slide: file order, hunk order, line; file-level items before their lines; slide-level items last.
+  function railKey(s, path, hid, b) {
+    if (!path) return [Infinity, 0, 0];
+    const fi = s.refs.findIndex(r => r.path === path);
+    if (hid == null) return [fi, -1, 0];
+    return [fi, s.refs[fi]?.hunks.indexOf(hid) ?? 0, b ?? 0];
+  }
+  function railEntries(p) {
+    const rv = RV_ITEMS.filter(r => p.kind === "about" ? r.scope === "pr" : r.slide === p.id).map(r => ({
+      src: "claude", id: r.id, kind: r.kind, body: r.body, where: r.scope === "pr" ? null : reviewWhere(r), done: isAdopted(r),
+      key: p.kind === "slide" ? railKey(p, r.path, r.scope === "line" ? r.hid : null, r.b) : [0, 0, 0], go: () => goReview(r),
+    }));
+    const mine = p.kind === "slide" ? commentsOn(p.id).map(c => ({
+      src: "mine", id: c.id, kind: c.kind, body: c.body, where: c.general ? T("form.wholeSlide") : rangeLabel(c.path, c.hid, c.a, c.b),
+      key: c.general ? [Infinity, 0, 1] : railKey(p, c.path, c.hid, c.b), go: () => goComment(c),
+    })) : [];
+    const all = rv.concat(mine).filter(e => S.railFilter === "mine" ? e.src === "mine" : S.railFilter === "claude" ? e.src === "claude" : true);
+    const cmp = (x, y) => { for (let i = 0; i < 3; i++) if (x.key[i] !== y.key[i]) return x.key[i] < y.key[i] ? -1 : 1; return (x.src === "claude" ? 0 : 1) - (y.src === "claude" ? 0 : 1); };
+    return all.sort(cmp);
+  }
+  let railPage = null;
+  function renderRail() {
+    if (!railEl.dataset.ready) {
+      railEl.dataset.ready = "1";
+      railEl.setAttribute("aria-label", T("rail.title"));
+      railEl.replaceChildren(
+        el("div", { class: "rail-head" }, el("h4", { text: T("rail.title") }),
+          el("button", { class: "x", "aria-label": T("rail.close"), title: T("rail.close"), onclick: () => toggleRail(false), text: "×" })),
+        el("div", { class: "rail-filter", id: "railFilter", role: "group" }),
+        el("div", { class: "rail-body", id: "railBody" }));
+    }
+    const nMine = S.comments.length, nClaude = RV_ITEMS.length;
+    const F = [["all", T("rail.all"), nMine + nClaude], ["mine", T("rail.mine"), nMine], ["claude", T("review.by"), nClaude]];
+    if (!F.some(f => f[0] === S.railFilter)) S.railFilter = "all";
+    document.getElementById("railFilter").replaceChildren(...(nClaude ? F : []).map(([k, label, n]) => el("button", {
+      "aria-pressed": String(S.railFilter === k), onclick: () => { S.railFilter = k; save(); renderRail(); }, text: `${label} ${n}`,
+    })));
+    const body = document.getElementById("railBody");
+    const keep = body.scrollTop;
+    const groups = [];
+    for (const p of pages) {
+      if (p.kind === "finish") continue;
+      const items = railEntries(p);
+      if (!items.length) continue;
+      groups.push(el("div", { class: "rail-grp" + (p.id === cur ? " here" : ""), "data-page": p.id },
+        el("button", { class: "gh", onclick: () => go(p.id) },
+          p.kind === "slide" ? el("span", { class: "i", text: String(p.index) }) : null,
+          el("span", { text: p.kind === "about" ? T("review.whole") : p.title })),
+        items.map(e => el("button", { class: "rail-item" + (e.src === "claude" ? " claude" : ""), onclick: e.go },
+          el("span", { class: "meta" },
+            e.src === "claude" ? el("span", { class: "by", text: T("review.by") }) : null,
+            el("span", { class: "kind " + e.kind, text: KIND_LABEL[e.kind] || e.kind }),
+            e.done ? el("span", { class: "done", text: "✓ " + T("review.adopted") }) : null),
+          e.where ? el("span", { class: "where", text: e.where }) : null,
+          el("span", { class: "bd", text: e.body })))));
+    }
+    body.replaceChildren(...(groups.length ? groups : [el("div", { class: "rail-empty", text: T("rail.empty") })]));
+    body.scrollTop = keep;
+    // When the page changes, bring its group into view in the rail.
+    if (railPage !== cur) {
+      railPage = cur;
+      const g = body.querySelector(".rail-grp.here");
+      if (g && (g.offsetTop < body.scrollTop || g.offsetTop > body.scrollTop + body.clientHeight - 40)) body.scrollTop = g.offsetTop - 8;
+    }
   }
 
   function renderSlide(root, s) {
@@ -1166,7 +1306,7 @@ pre.json { background: var(--code-bg); color: var(--code-fg); border-radius: 8px
   }
 
   function card(c) {
-    return el("div", { class: "card" },
+    return el("div", { class: "card", "data-cid": c.id },
       el("div", { class: "meta" },
         el("span", { class: "kind " + c.kind, text: KIND_LABEL[c.kind] || c.kind }),
         c.general ? null : el("span", { text: rangeLabel(c.path, c.hid, c.a, c.b) }),

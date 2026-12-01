@@ -108,5 +108,10 @@
   "review.whole": "Whole PR",
   "review.file": "Whole file",
   "review.outside": "{line} (outside the diff)",
-  "review.empty": "No findings."
+  "review.empty": "No findings.",
+  "rail.title": "All comments",
+  "rail.close": "Close comment list",
+  "rail.all": "All",
+  "rail.mine": "Mine",
+  "rail.empty": "No comments yet."
 }

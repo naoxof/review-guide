@@ -108,5 +108,10 @@
   "review.whole": "PR 全体",
   "review.file": "ファイル全体",
   "review.outside": "{line}（差分の外）",
-  "review.empty": "指摘はありません。"
+  "review.empty": "指摘はありません。",
+  "rail.title": "コメント一覧",
+  "rail.close": "コメント一覧を閉じる",
+  "rail.all": "すべて",
+  "rail.mine": "自分",
+  "rail.empty": "コメントはまだありません。"
 }
